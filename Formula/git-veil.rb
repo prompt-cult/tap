@@ -9,18 +9,18 @@ class GitVeil < Formula
   # them for macOS. on_linux blocks may not carry url or sha256
   # (brew audit), so the top level is the only audit-clean home,
   # and url precedes license per rubocop component order.
-  url "https://github.com/prompt-cult/git-veil/releases/download/v0.17.6/git-veil-linux-x86_64"
-  sha256 "d64dec3418e4b97f6ff221f983481f894e2875b5db59c23d0a3de3a2e933c2de"
+  url "https://github.com/prompt-cult/git-veil/releases/download/v0.20.2/git-veil-linux-x86_64"
+  sha256 "75a4c0e557d658613130da81af32338a40a47fa84f0e75df60830667d9c4050c"
   license any_of: ["MIT", "Apache-2.0"]
 
   on_macos do
     on_arm do
-      url "https://github.com/prompt-cult/git-veil/releases/download/v0.17.6/git-veil-macos-aarch64"
-      sha256 "e57c34115357805b1ac7570bfa429c00fb6499a023f0d2f809261264c2f28c7c"
+      url "https://github.com/prompt-cult/git-veil/releases/download/v0.20.2/git-veil-macos-aarch64"
+      sha256 "85268436d714e34f8e751a28672472e18c306f4c304caa8b2a9ec4aa363c0415"
     end
     on_intel do
-      url "https://github.com/prompt-cult/git-veil/releases/download/v0.17.6/git-veil-macos-x86_64"
-      sha256 "d08500564046fffbccadf8f5fd289d556339cc4b31d5fbc4854e4b9cace25a63"
+      url "https://github.com/prompt-cult/git-veil/releases/download/v0.20.2/git-veil-macos-x86_64"
+      sha256 "fec601c02fa7433e4adc85aae27b2bcfecef69b3f2fc105f3f754bd4e1a05fc7"
     end
   end
 

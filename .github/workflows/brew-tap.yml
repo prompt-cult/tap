@@ -1,0 +1,124 @@
+# Updates Formula/any-harness-opencode.rb in this tap from the published
+# release assets of prompt-cult/any-harness-opencode.
+#
+# A GitHub Actions `release` event cannot cross repositories, so the release
+# trigger is a `repository_dispatch` from the upstream repo:
+#
+#   gh api -X POST repos/prompt-cult/tap/dispatches \
+#     -f event_type=any-harness-opencode-released \
+#     -f client_payload[tag]=v0.1.0
+#
+# (The upstream release workflow must add that call; until then the manual
+# dispatch below is the entry point.) An empty version input resolves to the
+# latest published release. Drafts and unknown tags are rejected.
+
+name: brew-tap
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Tag to publish, e.g. v0.1.0. Empty means the latest published release.'
+        required: false
+        default: ''
+  repository_dispatch:
+    types: [any-harness-opencode-released]
+
+permissions:
+  contents: read
+
+jobs:
+  update-tap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Update any-harness-opencode formula
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAP_UPDATE_TOKEN: ${{ secrets.TAP_UPDATE_TOKEN }}
+          INPUT_TAG: ${{ github.event.inputs.version }}
+          DISPATCH_TAG: ${{ github.event.client_payload.tag }}
+        run: |
+          set -e
+
+          UPSTREAM="prompt-cult/any-harness-opencode"
+          TAP_REPO="prompt-cult/tap"
+          FORMULA_PATH="Formula/any-harness-opencode.rb"
+
+          if [ -n "$DISPATCH_TAG" ]; then
+            VERSION="$DISPATCH_TAG"
+          elif [ -n "$INPUT_TAG" ]; then
+            VERSION="$INPUT_TAG"
+          else
+            VERSION=$(gh api "repos/$UPSTREAM/releases/latest" --jq '.tag_name')
+          fi
+
+          case "$VERSION" in
+            v*.*.*) ;;
+            *) echo "version is not a vX.Y.Z tag: $VERSION" >&2; exit 1 ;;
+          esac
+
+          # releases/tags returns 404 for drafts and unknown tags, so this
+          # only proceeds for published releases.
+          gh api "repos/$UPSTREAM/releases/tags/$VERSION" > /dev/null
+
+          V="${VERSION#v}"
+
+          sha() {
+            curl -fsSL "https://github.com/$UPSTREAM/releases/download/${VERSION}/$1" | sha256sum | cut -d' ' -f1
+          }
+
+          ARM=$(sha any-harness-opencode-macos-aarch64)
+          INTEL=$(sha any-harness-opencode-macos-x86_64)
+          LINUX_ARM=$(sha any-harness-opencode-linux-aarch64)
+          LINUX_INTEL=$(sha any-harness-opencode-linux-x86_64)
+
+          # The tap file may not exist yet on a first push; PUT without the
+          # current sha creates it, PUT with it updates in place.
+          SHA=$(gh api "repos/$TAP_REPO/contents/$FORMULA_PATH" --jq '.sha' 2>/dev/null || true)
+
+          cat > /tmp/formula.rb <<EOF
+          # typed: false
+          # frozen_string_literal: true
+
+          class AnyHarnessOpencode < Formula
+            desc "Translating proxy: OAI Responses API - OpenCode Zen/Go (GPT passthrough + Anthropic + Chat translation)"
+            homepage "https://prompt-cult.github.io/any-harness-opencode/"
+            license "Apache-2.0"
+
+            on_macos do
+              on_arm do
+                url "https://github.com/prompt-cult/any-harness-opencode/releases/download/v${V}/any-harness-opencode-macos-aarch64"
+                sha256 "${ARM}"
+              end
+              on_intel do
+                url "https://github.com/prompt-cult/any-harness-opencode/releases/download/v${V}/any-harness-opencode-macos-x86_64"
+                sha256 "${INTEL}"
+              end
+            end
+
+            on_linux do
+              on_arm do
+                url "https://github.com/prompt-cult/any-harness-opencode/releases/download/v${V}/any-harness-opencode-linux-aarch64"
+                sha256 "${LINUX_ARM}"
+              end
+              on_intel do
+                url "https://github.com/prompt-cult/any-harness-opencode/releases/download/v${V}/any-harness-opencode-linux-x86_64"
+                sha256 "${LINUX_INTEL}"
+              end
+            end
+
+            def install
+              bin.install Dir["any-harness-opencode-*"].first => "any-harness-opencode"
+            end
+
+            test do
+              assert_match "any-harness-opencode", shell_output("#{bin}/any-harness-opencode --help")
+            end
+          end
+          EOF
+
+          jq -n --arg m "feat: any-harness-opencode ${V} (automated)" --arg c "$(base64 -w0 /tmp/formula.rb)" --arg s "${SHA:-}" \
+            'if $s == "" then {message:$m, content:$c} else {message:$m, content:$c, sha:$s} end' > /tmp/payload.json
+
+          GH_TOKEN="$TAP_UPDATE_TOKEN" gh api -X PUT "repos/$TAP_REPO/contents/$FORMULA_PATH" --input /tmp/payload.json --jq '.commit.sha'
